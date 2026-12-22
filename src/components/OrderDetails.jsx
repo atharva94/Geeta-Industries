@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { displayDate, money, orderSummary } from '../utils/ledger';
+import { supabase } from '../lib/supabase';
+
+export default function OrderDetails({ order, userId, onEdit, onEntry, onClose, onChanged }) {
+  const summary = orderSummary(order);
+  const [deleting, setDeleting] = useState(null);
+  const [error, setError] = useState('');
+  const entries = [...(order.transactions || [])].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at));
+
+  async function removeEntry(entry) {
+    if (!window.confirm(`Delete "${entry.description}" (${money(entry.amount)})? This cannot be undone.`)) return;
+    setDeleting(entry.id);
+    setError('');
+    try {
+      const { error: deleteError } = await supabase.from('transactions').delete().eq('id', entry.id).eq('owner_id', userId).select('id').single();
+      if (deleteError) throw deleteError;
+      onChanged();
+    } catch (err) {
+      setError(`Could not delete entry: ${err.message}`);
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+  return (
+    <section className="gi-order-detail" aria-labelledby="order-detail-title">
+      <div className="gi-detail-header"><div><p className="gi-eyebrow">ORDER DETAILS / {order.client}</p><h2 id="order-detail-title">{order.title}</h2></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={onEdit}><Pencil size={15} aria-hidden="true" /> Edit order</button><button className="gi-icon-button" aria-label="Close order details" onClick={onClose}><X size={20} /></button></div></div>
+      <p className="gi-detail-meta">Ordered {displayDate(order.order_date)}{order.due_date && ` · Due ${displayDate(order.due_date)}`} · {order.status}</p>
+      {order.notes && <p className="gi-order-notes">{order.notes}</p>}
+      <dl className="gi-detail-totals"><div><dt>Order value</dt><dd>{money(order.value)}</dd></div><div><dt>Payments received</dt><dd className="gi-positive">{money(summary.received)}</dd></div><div><dt>Expenses</dt><dd>{money(summary.spent)}</dd></div><div><dt>Cash remaining</dt><dd>{money(summary.balance)}</dd></div><div><dt>{summary.overpaid ? 'Overpayment' : 'Still to collect'}</dt><dd>{money(summary.overpaid || summary.outstanding)}</dd></div></dl>
+      <div className="gi-ledger-heading"><div><h3>Money in. Money out.</h3><p>Every payment and expense for this order.</p></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={() => onEntry('expense')}><Plus size={16} aria-hidden="true" /> Add expense</button><button className="gi-button gi-button-dark" onClick={() => onEntry('payment')}><Plus size={16} aria-hidden="true" /> Record payment</button></div></div>
+      {error && <p className="gi-error" role="alert">{error}</p>}
+      {entries.length === 0 ? <p className="gi-ledger-empty">No entries yet. Record an advance, payment or expense to start tracking this job.</p>
+        : <ul className="gi-entry-list">{entries.map(entry => <li key={entry.id}><span className={`gi-entry-icon ${entry.type}`} aria-hidden="true">{entry.type === 'payment' ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}</span><div className="gi-entry-description"><strong>{entry.description}</strong><span>{displayDate(entry.entry_date)} · {entry.type === 'payment' ? 'Payment received' : entry.category}</span></div><strong className={entry.type === 'payment' ? 'gi-positive' : ''}>{entry.type === 'payment' ? '+' : '-'}{money(entry.amount)}</strong><button className="gi-icon-button gi-delete-button" aria-label={`Delete ${entry.description}`} disabled={Boolean(deleting)} onClick={() => removeEntry(entry)}><Trash2 size={16} /></button></li>)}</ul>}
+      <p className="gi-form-hint">Cash remaining = payments received minus recorded expenses. This is cash flow, not accounting profit.</p>
+    </section>
+  );
+}

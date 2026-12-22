@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test": "node --test src/utils/ledger.test.js src/lib/businessData.test.js src/lib/inquiries.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "html2pdf.js": "^0.14.0",
     "lucide-react": "^1.49.0",
     "react": "^19.2.8",
