@@ -29,11 +29,12 @@ The public website works without Supabase. Login is disabled, with setup guidanc
 5. Set the following in `.env.local` locally, or in your deployment's build environment:
 
    ```dotenv
-   VITE_SUPABASE_URL=https://your-project.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY=your-public-publishable-key
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=your-public-publishable-key
    ```
 
    Use the **publishable** key from the project's API settings. A legacy public `anon` key also works. Never use a secret or `service_role` key in a Vite application. Public keys are embedded in the frontend build; RLS and the owner allowlist protect records.
+
 6. Restart Vite after changing environment variables. Production deployments must be rebuilt.
 7. Open **Owner login** and sign in with the account created above.
 

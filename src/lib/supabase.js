@@ -1,11 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const hasPlaceholder = url?.includes('your-project.supabase.co') || key === 'your-public-publishable-key';
+const url = import.meta.env.SUPABASE_URL;
+const key = import.meta.env.SUPABASE_PUBLISHABLE_KEY;
+const hasPlaceholder =
+  url?.includes("your-project.supabase.co") ||
+  key === "your-public-publishable-key";
 
 let client = null;
-let configurationError = '';
+let configurationError = "";
 
 if (url && key && !hasPlaceholder) {
   try {
@@ -13,8 +15,8 @@ if (url && key && !hasPlaceholder) {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false
-      }
+        detectSessionInUrl: false,
+      },
     });
   } catch (error) {
     configurationError = `Invalid Supabase configuration: ${error.message}`;
