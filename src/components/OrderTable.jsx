@@ -19,7 +19,7 @@ export default function OrderTable({ orders, selectedId, onSelect }) {
             return (
               <tr key={order.id} role="row" className={selectedId === order.id ? 'is-selected' : ''}>
                 <td role="cell">
-                  <button className="gi-order-name" onClick={() => onSelect(order.id)}>{order.title}</button>
+                  <button className="gi-order-name" onClick={event => onSelect(order.id, event.currentTarget)}>{order.title}</button>
                   <span className="gi-table-client">{order.client} · {displayDate(order.order_date)}</span>
                   <span className="gi-table-client">Work location: {order.work_location || 'Not specified'}</span>
                   <span className="gi-table-client">{order.gst_status === 'gst' ? 'GST: 18% added' : order.gst_status === 'cash' ? 'Non-GST / cash' : 'GST status unknown'}</span>
@@ -32,7 +32,7 @@ export default function OrderTable({ orders, selectedId, onSelect }) {
                 <td role="cell" className="gi-positive"><span className="gi-cell-label" aria-hidden="true">Received</span>{money(summary.received)}</td>
                 <td role="cell"><span className="gi-cell-label" aria-hidden="true">Spent</span>{money(summary.spent)}</td>
                 <td role="cell">
-                  <button className="gi-icon-button gi-view-order" aria-label={`View ${order.title}`} onClick={() => onSelect(order.id)}>
+                  <button className="gi-icon-button gi-view-order" aria-label={`View ${order.title}`} onClick={event => onSelect(order.id, event.currentTarget)}>
                     <span className="gi-mobile-action">View order</span><ChevronRight size={19} aria-hidden="true" />
                   </button>
                 </td>
