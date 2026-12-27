@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { displayDate, money, orderSummary } from '../utils/ledger';
+import { displayDate, money, orderGst, orderSummary } from '../utils/ledger';
 import { supabase } from '../lib/supabase';
 
 export default function OrderDetails({ order, userId, onEdit, onEntry, onClose, onChanged }) {
@@ -28,6 +28,8 @@ export default function OrderDetails({ order, userId, onEdit, onEntry, onClose, 
     <section className="gi-order-detail" aria-labelledby="order-detail-title">
       <div className="gi-detail-header"><div><p className="gi-eyebrow">ORDER DETAILS / {order.client}</p><h2 id="order-detail-title">{order.title}</h2></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={onEdit}><Pencil size={15} aria-hidden="true" /> Edit order</button><button className="gi-icon-button" aria-label="Close order details" onClick={onClose}><X size={20} /></button></div></div>
       <p className="gi-detail-meta">Ordered {displayDate(order.order_date)}{order.due_date && ` · Due ${displayDate(order.due_date)}`} · {order.status}</p>
+      <p className="gi-detail-meta">Work location: {order.work_location || 'Not specified'}</p>
+      <p className="gi-detail-meta">{order.gst_status === 'gst' ? `GST: 18% added (${money(orderGst(order))}); total including GST: ${money(Number(order.value) + orderGst(order))}` : order.gst_status === 'cash' ? 'Non-GST / cash order' : 'GST status unknown - review this order. Amount still to collect excludes unknown GST.'}</p>
       {order.notes && <p className="gi-order-notes">{order.notes}</p>}
       <dl className="gi-detail-totals"><div><dt>Order value</dt><dd>{money(order.value)}</dd></div><div><dt>Payments received</dt><dd className="gi-positive">{money(summary.received)}</dd></div><div><dt>Expenses</dt><dd>{money(summary.spent)}</dd></div><div><dt>Cash remaining</dt><dd>{money(summary.balance)}</dd></div><div><dt>{summary.overpaid ? 'Overpayment' : 'Still to collect'}</dt><dd>{money(summary.overpaid || summary.outstanding)}</dd></div></dl>
       <div className="gi-ledger-heading"><div><h3>Money in. Money out.</h3><p>Every payment and expense for this order.</p></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={() => onEntry('expense')}><Plus size={16} aria-hidden="true" /> Add expense</button><button className="gi-button gi-button-dark" onClick={() => onEntry('payment')}><Plus size={16} aria-hidden="true" /> Record payment</button></div></div>

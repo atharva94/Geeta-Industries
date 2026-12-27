@@ -21,6 +21,8 @@ export default function OrderTable({ orders, selectedId, onSelect }) {
                 <td role="cell">
                   <button className="gi-order-name" onClick={() => onSelect(order.id)}>{order.title}</button>
                   <span className="gi-table-client">{order.client} · {displayDate(order.order_date)}</span>
+                  <span className="gi-table-client">Work location: {order.work_location || 'Not specified'}</span>
+                  <span className="gi-table-client">{order.gst_status === 'gst' ? 'GST: 18% added' : order.gst_status === 'cash' ? 'Non-GST / cash' : 'GST status unknown'}</span>
                 </td>
                 <td role="cell">
                   <span className="gi-cell-label" aria-hidden="true">Status</span>

@@ -7,21 +7,25 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/utils/ledger.test.js src/lib/businessData.test.js src/lib/inquiries.test.js",
+    "test": "node --test src/utils/ledger.test.js src/lib/businessData.test.js src/lib/inquiries.test.js src/lib/purchaseOrder.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "html2pdf.js": "^0.14.0",
     "lucide-react": "^1.49.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vite-plugin-static-copy": "^4.1.1"
   }
 }

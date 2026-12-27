@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchBusinessRecords } from './businessData.js';
+import { fetchBusinessRecords, filterExpensesByMonth, filterOrders, filterOrdersByMonth } from './businessData.js';
+import { businessSummary } from '../utils/ledger.js';
 
 function fakeClient(tables, calls, cap = 500) {
   return {
@@ -10,7 +11,7 @@ function fakeClient(tables, calls, cap = 500) {
         eq(field, value) { calls.push({ table, field, value }); return this; },
         order() { return this; },
         async range(start, end) {
-          const records = tables[table];
+          const records = table === 'business_expenses' ? tables[table] || [] : tables[table];
           return { data: records.slice(start, Math.min(end + 1, start + cap)), count: records.length, error: null };
         }
       };
@@ -19,20 +20,36 @@ function fakeClient(tables, calls, cap = 500) {
 }
 
 test('loads beyond the default 1000-record limit and associates every payment with its order', async () => {
-  const orders = Array.from({ length: 1001 }, (_, index) => ({ id: String(index), created_at: '2026-01-01T00:00:00Z' }));
+  const companies = [{ id: 'company', name: 'Customer' }];
+  const orders = Array.from({ length: 1001 }, (_, index) => ({ id: String(index), company_id: 'company', created_at: '2026-01-01T00:00:00Z' }));
   const transactions = Array.from({ length: 1002 }, (_, index) => ({ id: String(index), order_id: String(index % 1001) }));
   const calls = [];
-  const result = await fetchBusinessRecords(fakeClient({ orders, transactions }, calls), 'owner-id');
-  assert.equal(result.length, 1001);
-  assert.equal(result.reduce((sum, order) => sum + order.transactions.length, 0), 1002);
-  assert.equal(result.find(order => order.id === '0').transactions.length, 2);
+  const result = await fetchBusinessRecords(fakeClient({ companies, orders, transactions }, calls), 'owner-id');
+  assert.equal(result.orders.length, 1001);
+  assert.equal(result.orders.reduce((sum, order) => sum + order.transactions.length, 0), 1002);
+  assert.equal(result.orders.find(order => order.id === '0').transactions.length, 2);
+  assert.equal(result.orders[0].client, 'Customer');
   assert.ok(calls.every(call => call.field === 'owner_id' && call.value === 'owner-id'));
 });
 
 test('respects a lower server row cap without skipping records', async () => {
-  const orders = Array.from({ length: 12 }, (_, index) => ({ id: String(index), created_at: '2026-01-01T00:00:00Z' }));
-  const result = await fetchBusinessRecords(fakeClient({ orders, transactions: [] }, [], 5), 'owner-id');
-  assert.equal(result.length, 12);
+  const orders = Array.from({ length: 12 }, (_, index) => ({ id: String(index), company_id: 'company', created_at: '2026-01-01T00:00:00Z' }));
+  const result = await fetchBusinessRecords(fakeClient({ companies: [{ id: 'company', name: 'Customer' }], orders, transactions: [] }, [], 5), 'owner-id');
+  assert.equal(result.orders.length, 12);
+});
+
+test('rejects orders whose company is unavailable rather than showing the wrong company', async () => {
+  const orders = [{ id: 'order', company_id: 'missing', created_at: '2026-01-01T00:00:00Z' }];
+  await assert.rejects(fetchBusinessRecords(fakeClient({ companies: [], orders, transactions: [] }, []), 'owner-id'), /no accessible company/);
+});
+
+test('keeps company records separate and displays the current company name on its orders', async () => {
+  const companies = [{ id: 'a', name: 'Renamed' }, { id: 'b', name: 'Another' }];
+  const orders = [{ id: '1', company_id: 'a', client: 'Old name', created_at: '2026-01-01T00:00:00Z' }, { id: '2', company_id: 'b', client: 'Another', created_at: '2026-01-01T00:00:00Z' }];
+  const result = await fetchBusinessRecords(fakeClient({ companies, orders, transactions: [] }, []), 'owner-id');
+  assert.equal(result.orders.find(order => order.id === '1').client, 'Renamed');
+  assert.equal(result.orders.filter(order => order.company_id === 'a').length, 1);
+  assert.deepEqual(result.companies.map(company => company.name), ['Another', 'Renamed']);
 });
 
 test('rejects a partial response instead of showing incomplete financial totals', async () => {
@@ -47,4 +64,41 @@ test('rejects a partial response instead of showing incomplete financial totals'
     }
   };
   await assert.rejects(fetchBusinessRecords(client, 'owner-id'), /Incomplete business records/);
+});
+
+const filters = { search: '', status: 'All statuses', location: '', payment: 'all', dueFrom: '', dueTo: '', minValue: '', maxValue: '' };
+const jobs = [
+  { id: 'a', title: 'Shaft', client: 'Acme', notes: '', work_location: 'Pune workshop', status: 'New', value: '100.00', order_date: '2026-01-31', due_date: '2026-02-10', transactions: [{ type: 'payment', amount: '20.00', entry_date: '2026-03-01' }] },
+  { id: 'b', title: 'Roller', client: 'Acme', notes: '', work_location: 'Site', status: 'In progress', value: '200.00', order_date: '2026-02-01', due_date: null, transactions: [] },
+  { id: 'c', title: 'Screw', client: 'Other', notes: '', work_location: 'Pune workshop', status: 'Completed', value: '300.00', order_date: '2025-01-01', due_date: '2026-02-20', transactions: [{ type: 'payment', amount: '350.00' }] },
+  { id: 'd', title: 'Sample', client: 'Other', notes: '', work_location: '', status: 'New', value: '0.00', order_date: '2026-01-01', due_date: '2026-02-15', transactions: [] }
+];
+
+test('filters by order month and includes later transactions in monthly totals', () => {
+  assert.equal(filterOrdersByMonth(jobs, '').length, 4);
+  const january = filterOrdersByMonth(jobs, '2026-01');
+  assert.deepEqual(january.map(order => order.id), ['a', 'd']);
+  assert.equal(businessSummary(january).received, 20);
+  assert.deepEqual(filterOrdersByMonth(jobs, '2026-03'), []);
+});
+
+test('combines location, payment, due date and value filters', () => {
+  assert.deepEqual(filterOrders(jobs, { ...filters, location: 'PUNE', payment: 'partial', dueFrom: '2026-02-10', dueTo: '2026-02-10', minValue: '100', maxValue: '100' }).map(order => order.id), ['a']);
+  assert.deepEqual(filterOrders(jobs, { ...filters, payment: 'unpaid' }).map(order => order.id), ['b']);
+  assert.deepEqual(filterOrders(jobs, { ...filters, payment: 'paid' }).map(order => order.id), ['c', 'd']);
+  assert.deepEqual(filterOrders(jobs, { ...filters, dueFrom: '2026-02-11', dueTo: '2026-02-20' }).map(order => order.id), ['c', 'd']);
+  assert.deepEqual(filterOrders(jobs, { ...filters, search: 'ACME', status: 'New' }).map(order => order.id), ['a']);
+});
+
+test('loads general expenses and filters them by their own date, not the order month', async () => {
+  const business_expenses = [
+    { id: 'a', amount: '50.10', entry_date: '2026-02-01', created_at: '2026-02-01T00:00:00Z' },
+    { id: 'b', amount: '20.00', entry_date: '2026-01-31', created_at: '2026-01-31T00:00:00Z' }
+  ];
+  const result = await fetchBusinessRecords(fakeClient({ companies: [], orders: [], transactions: [], business_expenses }, []), 'owner-id');
+  assert.equal(result.otherExpenses.length, 2);
+  const januaryExpenses = filterExpensesByMonth(result.otherExpenses, '2026-01');
+  assert.deepEqual(januaryExpenses.map(expense => expense.id), ['b']);
+  assert.equal(businessSummary(filterOrdersByMonth(jobs, '2026-01'), januaryExpenses).estimatedEarnings, 80);
+  assert.equal(businessSummary(filterOrdersByMonth(jobs, '2026-01'), []).estimatedEarnings, 100);
 });
