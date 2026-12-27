@@ -44,9 +44,10 @@ async function readAll(client, userId, table) {
 }
 
 export async function fetchBusinessRecords(client, userId) {
-  const [companies, orders, transactions, otherExpenses] = await Promise.all([
+  const [companies, orders, transactions, otherExpenses, monthlyItems, monthlyTargets, monthlyPayments] = await Promise.all([
     readAll(client, userId, 'companies'), readAll(client, userId, 'orders'), readAll(client, userId, 'transactions'),
-    readAll(client, userId, 'business_expenses')
+    readAll(client, userId, 'business_expenses'), readAll(client, userId, 'monthly_expense_items'),
+    readAll(client, userId, 'monthly_expense_targets'), readAll(client, userId, 'monthly_expense_payments')
   ]);
   const companyNames = new Map(companies.map(company => [company.id, company.name]));
   const byOrder = new Map(orders.map(order => [order.id, []]));
@@ -57,6 +58,8 @@ export async function fetchBusinessRecords(client, userId) {
   return {
     companies: companies.sort((a, b) => a.name.localeCompare(b.name)),
     otherExpenses: otherExpenses.sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at)),
+    monthlyItems: monthlyItems.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
+    monthlyTargets, monthlyPayments,
     orders: orders.map(order => {
       const clientName = companyNames.get(order.company_id);
       if (!clientName) throw new Error('An order has no accessible company. Please check the business records.');

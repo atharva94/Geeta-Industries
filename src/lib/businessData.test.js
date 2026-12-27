@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchBusinessRecords, filterExpensesByMonth, filterOrders, filterOrdersByMonth } from './businessData.js';
 import { businessSummary } from '../utils/ledger.js';
+import { businessChecklistPayments, monthlyChecklist } from './monthlyExpenses.js';
 
 function fakeClient(tables, calls, cap = 500) {
   return {
@@ -11,7 +12,7 @@ function fakeClient(tables, calls, cap = 500) {
         eq(field, value) { calls.push({ table, field, value }); return this; },
         order() { return this; },
         async range(start, end) {
-          const records = table === 'business_expenses' ? tables[table] || [] : tables[table];
+          const records = ['business_expenses', 'monthly_expense_items', 'monthly_expense_targets', 'monthly_expense_payments'].includes(table) ? tables[table] || [] : tables[table];
           return { data: records.slice(start, Math.min(end + 1, start + cap)), count: records.length, error: null };
         }
       };
@@ -101,4 +102,34 @@ test('loads general expenses and filters them by their own date, not the order m
   assert.deepEqual(januaryExpenses.map(expense => expense.id), ['b']);
   assert.equal(businessSummary(filterOrdersByMonth(jobs, '2026-01'), januaryExpenses).estimatedEarnings, 80);
   assert.equal(businessSummary(filterOrdersByMonth(jobs, '2026-01'), []).estimatedEarnings, 100);
+});
+
+test('tracks partial and excess payments against a monthly target without changing other months', () => {
+  const items = [{ id: 'a', scope: 'business', default_amount: '100.00', start_month: '2026-01-01' }];
+  const targets = [{ item_id: 'a', month: '2026-02-01', amount: '150.00' }];
+  const payments = [
+    { item_id: 'a', month: '2026-02-01', amount: '40.10', entry_date: '2026-02-28', created_at: '2026-02-28T00:00:00Z' },
+    { item_id: 'a', month: '2026-02-01', amount: '120.00', entry_date: '2026-03-01', created_at: '2026-03-01T00:00:00Z' }
+  ];
+  assert.equal(monthlyChecklist(items, targets, payments.slice(0, 1), '2026-02')[0].status, 'Partially paid');
+  const feb = monthlyChecklist(items, targets, payments, '2026-02')[0];
+  assert.equal(feb.target, 150);
+  assert.equal(feb.paid, 160.10);
+  assert.equal(feb.overpaid, 10.10);
+  assert.equal(feb.status, 'Paid');
+  const march = monthlyChecklist(items, targets, payments, '2026-03')[0];
+  assert.equal(march.target, 100);
+  assert.equal(march.status, 'Unpaid');
+  assert.equal(monthlyChecklist(items, targets, payments, '2025-12').length, 0);
+});
+
+test('includes only business payments in financial totals using the payment date', () => {
+  const items = [{ id: 'business', scope: 'business' }, { id: 'personal', scope: 'personal' }];
+  const payments = [
+    { item_id: 'business', month: '2026-01-01', entry_date: '2026-02-01', amount: '20.00' },
+    { item_id: 'personal', month: '2026-02-01', entry_date: '2026-02-02', amount: '80.00' }
+  ];
+  assert.equal(businessChecklistPayments(items, payments, '2026-01').length, 0);
+  assert.equal(businessSummary([], businessChecklistPayments(items, payments, '2026-02')).estimatedEarnings, -20);
+  assert.equal(businessChecklistPayments(items, payments, '').length, 1);
 });

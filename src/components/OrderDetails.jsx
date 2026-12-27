@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { displayDate, money, orderGst, orderSummary } from '../utils/ledger';
 import { supabase } from '../lib/supabase';
 
@@ -26,7 +26,8 @@ export default function OrderDetails({ order, userId, onEdit, onEntry, onClose, 
 
   return (
     <section className="gi-order-detail" aria-labelledby="order-detail-title">
-      <div className="gi-detail-header"><div><p className="gi-eyebrow">ORDER DETAILS / {order.client}</p><h2 id="order-detail-title">{order.title}</h2></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={onEdit}><Pencil size={15} aria-hidden="true" /> Edit order</button><button className="gi-icon-button" aria-label="Close order details" onClick={onClose}><X size={20} /></button></div></div>
+      <button className="gi-button gi-button-outline gi-back-orders" onClick={onClose}><ArrowLeft size={16} aria-hidden="true" /> Back to orders</button>
+      <div className="gi-detail-header"><div><p className="gi-eyebrow">ORDER DETAILS / {order.client}</p><h2 id="order-detail-title">{order.title}</h2></div><div className="gi-detail-actions"><button className="gi-button gi-button-outline" onClick={onEdit}><Pencil size={15} aria-hidden="true" /> Edit order</button></div></div>
       <p className="gi-detail-meta">Ordered {displayDate(order.order_date)}{order.due_date && ` · Due ${displayDate(order.due_date)}`} · {order.status}</p>
       <p className="gi-detail-meta">Work location: {order.work_location || 'Not specified'}</p>
       <p className="gi-detail-meta">{order.gst_status === 'gst' ? `GST: 18% added (${money(orderGst(order))}); total including GST: ${money(Number(order.value) + orderGst(order))}` : order.gst_status === 'cash' ? 'Non-GST / cash order' : 'GST status unknown - review this order. Amount still to collect excludes unknown GST.'}</p>

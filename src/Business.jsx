@@ -8,6 +8,8 @@ import CompanyDialog from './components/CompanyDialog';
 import OrderDetails from './components/OrderDetails';
 import OrderTable from './components/OrderTable';
 import BusinessExpenses from './components/BusinessExpenses';
+import MonthlyExpenses from './components/MonthlyExpenses';
+import { businessChecklistPayments } from './lib/monthlyExpenses';
 
 const initialFilters = { search: '', status: 'All statuses', location: '', payment: 'all', dueFrom: '', dueTo: '', minValue: '', maxValue: '' };
 
@@ -15,6 +17,9 @@ export default function Business({ userId }) {
   const [orders, setOrders] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [otherExpenses, setOtherExpenses] = useState([]);
+  const [monthlyItems, setMonthlyItems] = useState([]);
+  const [monthlyTargets, setMonthlyTargets] = useState([]);
+  const [monthlyPayments, setMonthlyPayments] = useState([]);
   const [activeView, setActiveView] = useState('orders');
   const [companyId, setCompanyId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -26,6 +31,8 @@ export default function Business({ userId }) {
   const [notice, setNotice] = useState('');
   const requestId = useRef(0);
   const details = useRef(null);
+  const registerHeading = useRef(null);
+  const returningToOrders = useRef(false);
   const dialogTrigger = useRef(null);
   const selectedCompany = companies.find(company => company.id === companyId);
   const selectedOrder = orders.find(order => order.id === selectedId && (!companyId || order.company_id === companyId)
@@ -39,6 +46,9 @@ export default function Business({ userId }) {
           setCompanies(data.companies);
           setOrders(data.orders);
           setOtherExpenses(data.otherExpenses);
+          setMonthlyItems(data.monthlyItems);
+          setMonthlyTargets(data.monthlyTargets);
+          setMonthlyPayments(data.monthlyPayments);
         }
       }).catch(err => {
         if (currentRequest === requestId.current) setError(`Could not load business records: ${err.message}`);
@@ -59,11 +69,20 @@ export default function Business({ userId }) {
   }, [loadOrders]);
 
   useEffect(() => {
-    if (selectedId && details.current) {
+    if (activeView !== 'orders' || loading || error) return;
+    if (selectedOrder && details.current) {
       details.current.scrollIntoView({ behavior: 'instant', block: 'start' });
       details.current.focus({ preventScroll: true });
+    } else if (returningToOrders.current && registerHeading.current) {
+      registerHeading.current.focus();
+      returningToOrders.current = false;
     }
-  }, [selectedId, selectedOrder?.id]);
+  }, [activeView, loading, error, selectedOrder]);
+
+  function returnToOrders() {
+    returningToOrders.current = true;
+    setSelectedId(null);
+  }
 
   function openDialog(kind, order = null) {
     dialogTrigger.current = document.activeElement;
@@ -105,7 +124,8 @@ export default function Business({ userId }) {
   const companyOrders = companyId ? orders.filter(order => order.company_id === companyId) : orders;
   const monthOrders = filterOrdersByMonth(companyOrders, month);
   const monthExpenses = filterExpensesByMonth(otherExpenses, month);
-  const totals = businessSummary(monthOrders, companyId ? [] : monthExpenses);
+  const checklistPayments = businessChecklistPayments(monthlyItems, monthlyPayments, month);
+  const totals = businessSummary(monthOrders, companyId ? [] : [...monthExpenses, ...checklistPayments]);
   const unknownGst = monthOrders.filter(order => !order.gst_status).length;
   const invalidDue = filters.dueFrom && filters.dueTo && filters.dueFrom > filters.dueTo;
   const invalidValue = [filters.minValue, filters.maxValue].some(value => value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0))
@@ -132,12 +152,14 @@ export default function Business({ userId }) {
       <section className="gi-period-filter" aria-label="Order month">
         <label className="gi-field">Order month<input type="month" value={month} onChange={event => changeMonth(event.target.value)} /></label>
         <button className="gi-button gi-button-outline" onClick={() => changeMonth('')} disabled={!month}>All months</button>
-        <p>Totals include all payments and job expenses for orders in {month ? 'the selected month' : 'all months'}. Other expenses use their own date and are excluded when a company is selected. Table filters do not change totals.</p>
+        <p>Totals include all payments and job expenses for orders in {month ? 'the selected month' : 'all months'}. Other expenses and business checklist payments use their payment date and are excluded when a company is selected. Table filters do not change totals.</p>
       </section>
       <div className="gi-metrics">{metrics.map(({ title, value, icon: Icon, hint, positive }) => <article key={title}><div><span>{title}</span><Icon size={18} aria-hidden="true" /></div><strong className={positive ? 'gi-positive' : ''}>{loading || error ? 'Unavailable' : money(value)}</strong><p>{loading ? 'Loading records…' : error ? 'Refresh to load current totals' : hint}</p></article>)}</div>
-      <div className="gi-business-views" role="group" aria-label="Business register view"><button type="button" aria-pressed={activeView === 'orders'} onClick={() => setActiveView('orders')}>Orders</button><button type="button" aria-pressed={activeView === 'expenses'} onClick={() => setActiveView('expenses')}>Other expenses</button></div>
-      {activeView === 'orders' ? <div className="gi-order-register">
-        <div className="gi-register-header"><div><h2>Order register</h2><p>Track the job, then follow the money.</p></div><button className="gi-icon-button" aria-label="Refresh business records" disabled={loading} onClick={refreshOrders}><RefreshCw size={18} /></button></div>
+      <div className="gi-business-views" role="group" aria-label="Business register view"><button type="button" aria-pressed={activeView === 'orders'} onClick={() => setActiveView('orders')}>Orders</button><button type="button" aria-pressed={activeView === 'expenses'} onClick={() => setActiveView('expenses')}>Other expenses</button><button type="button" aria-pressed={activeView === 'monthly'} onClick={() => setActiveView('monthly')}>Monthly checklist</button></div>
+      {activeView === 'orders' ? !loading && !error && selectedOrder
+        ? <div ref={details} tabIndex={-1} className="gi-detail-anchor"><OrderDetails key={selectedOrder.id} order={selectedOrder} userId={userId} onEdit={() => openDialog('order', selectedOrder)} onEntry={kind => openDialog(kind, selectedOrder)} onClose={returnToOrders} onChanged={refreshOrders} /></div>
+        : <div className="gi-order-register">
+        <div className="gi-register-header"><div><h2 ref={registerHeading} tabIndex={-1}>Order register</h2><p>Track the job, then follow the money.</p></div><button className="gi-icon-button" aria-label="Refresh business records" disabled={loading} onClick={refreshOrders}><RefreshCw size={18} /></button></div>
         <div className="gi-register-filters"><label className="gi-search"><Search size={18} aria-hidden="true" /><input aria-label="Search orders or clients" type="search" placeholder="Search orders or clients…" value={filters.search} onChange={event => changeFilter('search', event.target.value)} /></label><label className="gi-status-filter"><span className="gi-sr-only">Filter by status</span><select value={filters.status} onChange={event => changeFilter('status', event.target.value)}>{['All statuses', 'New', 'In progress', 'Completed', 'Cancelled'].map(value => <option key={value}>{value}</option>)}</select></label></div>
         <details className="gi-more-filters"><summary>More filters{activeMoreFilters ? ` (${activeMoreFilters} active)` : ''}</summary><div className="gi-filter-grid">
           <label className="gi-field">Work location<input type="search" value={filters.location} onChange={event => changeFilter('location', event.target.value)} placeholder="Search location" /></label>
@@ -154,8 +176,8 @@ export default function Business({ userId }) {
           : filtered.length === 0 ? <div className="gi-empty-state"><span className="gi-empty-icon"><BriefcaseBusiness size={30} aria-hidden="true" /></span><h3>{companyOrders.length === 0 ? 'No orders yet.' : 'No matching orders.'}</h3><p>{companyOrders.length === 0 ? 'Add an order to record its location, payments and expenses.' : 'Try a different month or table filter.'}</p>{companyOrders.length === 0 && (companies.length ? <button className="gi-button gi-button-dark" onClick={() => openDialog('order')}><Plus size={17} aria-hidden="true" /> Add order</button> : <button className="gi-button gi-button-dark" onClick={() => openDialog('company')}><Plus size={17} aria-hidden="true" /> Add company</button>)}</div>
           : <OrderTable orders={filtered} selectedId={selectedId} onSelect={setSelectedId} />}
         <div className="gi-register-footer"><span>{loading || error ? 'Records not loaded' : filterError ? 'Correct the table filters' : `${filtered.length} of ${monthOrders.length} orders`}</span><span>Private workspace · Amounts in INR</span></div>
-      </div> : <BusinessExpenses expenses={monthExpenses} userId={userId} loading={loading} error={error} companySelected={Boolean(companyId)} onChanged={refreshOrders} />}
-      {activeView === 'orders' && !loading && !error && selectedOrder && <div ref={details} tabIndex={-1} className="gi-detail-anchor"><OrderDetails key={selectedOrder.id} order={selectedOrder} userId={userId} onEdit={() => openDialog('order', selectedOrder)} onEntry={kind => openDialog(kind, selectedOrder)} onClose={() => setSelectedId(null)} onChanged={refreshOrders} /></div>}
+      </div> : activeView === 'expenses' ? <BusinessExpenses expenses={monthExpenses} userId={userId} loading={loading} error={error} companySelected={Boolean(companyId)} onChanged={refreshOrders} />
+        : <MonthlyExpenses items={monthlyItems} targets={monthlyTargets} payments={monthlyPayments} userId={userId} loading={loading} error={error} companySelected={Boolean(companyId)} onChanged={refreshOrders} />}
       {dialog?.kind === 'company' ? <CompanyDialog company={dialog.order} userId={userId} onClose={closeDialog} onSaved={companySaved} />
         : dialog && <LedgerDialog {...dialog} companies={companies} companyId={companyId} userId={userId} onClose={closeDialog} onSaved={saved} />}
     </main>
