@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchBusinessRecords, filterExpensesByMonth, filterOrders, filterOrdersByMonth } from './businessData.js';
 import { businessSummary } from '../utils/ledger.js';
-import { businessChecklistPayments, monthlyChecklist } from './monthlyExpenses.js';
+import { businessChecklistPayments, monthlyChecklist, monthlyChecklistTotals, monthlyExtraPayments } from './monthlyExpenses.js';
 
 function fakeClient(tables, calls, cap = 500) {
   return {
@@ -132,4 +132,22 @@ test('includes only business payments in financial totals using the payment date
   assert.equal(businessChecklistPayments(items, payments, '2026-01').length, 0);
   assert.equal(businessSummary([], businessChecklistPayments(items, payments, '2026-02')).estimatedEarnings, -20);
   assert.equal(businessChecklistPayments(items, payments, '').length, 1);
+});
+
+test('extra payments increase paid without changing fixed targets or remaining amounts', () => {
+  const items = [{ id: 'rent', scope: 'business', default_amount: '100.00', start_month: '2026-01-01' }];
+  const payments = [
+    { item_id: 'rent', month: '2026-01-01', entry_date: '2026-01-30', created_at: '2026-01-30T00:00:00Z', amount: '25.10' },
+    { item_id: null, scope: 'business', description: 'Repair', month: '2026-01-01', entry_date: '2026-02-01', created_at: '2026-02-01T00:00:00Z', amount: '12.30' },
+    { item_id: null, scope: 'personal', description: 'Personal', month: '2026-01-01', entry_date: '2026-01-30', created_at: '2026-01-30T00:00:00Z', amount: '7.20' },
+    { item_id: null, scope: 'business', description: 'Next month', month: '2026-02-01', entry_date: '2026-02-01', created_at: '2026-02-01T00:00:00Z', amount: '3.00' }
+  ];
+  const rows = monthlyChecklist(items, [], payments, '2026-01');
+  const extras = monthlyExtraPayments(payments, '2026-01');
+  assert.deepEqual(monthlyChecklistTotals(rows, extras), { target: 100, paid: 44.6, remaining: 74.9 });
+  assert.deepEqual(extras.map(payment => payment.description), ['Repair', 'Personal']);
+  assert.equal(businessSummary([], businessChecklistPayments(items, payments, '2026-01')).spent, 25.1);
+  assert.equal(businessSummary([], businessChecklistPayments(items, payments, '2026-02')).spent, 15.3);
+  assert.equal(businessChecklistPayments(items, payments, '').length, 3);
+  assert.deepEqual(monthlyChecklistTotals([], extras), { target: 0, paid: 19.5, remaining: 0 });
 });

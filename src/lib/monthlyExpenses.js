@@ -17,5 +17,20 @@ export function monthlyChecklist(items, targets, payments, month) {
 
 export function businessChecklistPayments(items, payments, month) {
   const businessIds = new Set(items.filter(item => item.scope === 'business').map(item => item.id));
-  return payments.filter(payment => businessIds.has(payment.item_id) && (!month || payment.entry_date.startsWith(`${month}-`)));
+  return payments.filter(payment => (businessIds.has(payment.item_id) || (payment.item_id === null && payment.scope === 'business'))
+    && (!month || payment.entry_date.startsWith(`${month}-`)));
+}
+
+export function monthlyExtraPayments(payments, month) {
+  return payments.filter(payment => payment.item_id === null && payment.month === `${month}-01`)
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at));
+}
+
+export function monthlyChecklistTotals(rows, extras) {
+  const sumPaise = (entries, field) => entries.reduce((sum, entry) => sum + Math.round(Number(entry[field]) * 100), 0);
+  return {
+    target: sumPaise(rows, 'target') / 100,
+    paid: (sumPaise(rows, 'paid') + sumPaise(extras, 'amount')) / 100,
+    remaining: sumPaise(rows, 'remaining') / 100
+  };
 }
